@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>NFC Acoustic Environment Forecast</title>
+  <title>Acoustic Conditions Forecast</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
@@ -445,17 +445,76 @@
       border-bottom: 0;
     }
 
+    #quick {display:none}
+    @media(max-width:940px) {
+      #quick {display:flex;gap:.5rem;margin:.75rem 0}
+      #quick a {flex:1;text-align:center;text-decoration:none;background:var(--panel);border:1px solid var(--line);border-radius:.8rem;padding:.5rem 0;font-size:.9rem}
+      #quick strong {display:block;font-size:1.25rem}
+    }
+    .sitebar {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem}
+    .sitebar .actions {flex:0 1 360px}
+    .sitebar button {flex:1 1 110px;padding:.65rem .3rem}
+    .status {margin: .5rem 0 0;min-height:0}
+    #setup .grid,details[open]>summary,#setup .actions,#apply {margin:1rem 0}
+    #comparison {font-size:1.1rem;font-weight:600;margin:.75rem 0 1rem}
+    #periodTitle {margin:1.5rem 0 .25rem}
+    #warning {border-left:4px solid var(--warn);padding:.4rem .8rem}
+    .summary-column,.night-card,.sitebar>div,.controls>div {min-width:0;overflow-wrap:anywhere}
+    .night-card {display:block}
+    .night-card h3 {margin:0}
+    .score small {font-size:1.05rem;color:var(--muted);letter-spacing:0}
+    .badge-row {gap:1rem;margin:.65rem 0}
+    .chart {display:flex;gap:3px;align-items:end;height:40px;margin:1rem 0 .2rem}
+    .chart span {background:var(--accent);flex:1;border-radius:3px 3px 0 0}
+    .chart .missing {background:transparent;border:1px dashed var(--muted)}
+    .axis {display:flex;justify-content:space-between;font-size:.85rem;color:var(--muted)}
+    .night-card details {border-top:1px solid var(--line);padding-top:.75rem}
+    @media(min-width:941px) {
+      .night-card .outlook {min-height:10.25rem}
+    }
+    .hourly {font-variant-numeric:tabular-nums;font-size:.88rem}
+    .hourly :is(th,td) {padding:.5rem .1rem;text-align:right}
+    .hourly th:first-child {text-align:left}
+    .hourly caption {text-align:left;color:var(--muted);margin-bottom:.5rem}
+    summary {padding:.35rem 0}
+    @media (prefers-color-scheme:dark) {
+      button:not(.secondary) {color:#101412}
+      a {color:var(--accent)}
+    }
+    @media(max-width:640px){
+      header {padding-top:1.2rem;padding-bottom:0}
+      .sitebar .actions {flex-basis:100%}
+      .sitebar {gap:.6rem}
+      .summary {gap:.75rem}
+      .card {padding:.85rem}
+    }
   </style>
 </head>
 <body>
   <header>
-    <h1>NFC acoustic environment forecast</h1>
-    <p class="lede">Plan for clear bird-call recordings with a nightly score and a simple explanation of possible noise.</p>
-    <p class="lede">It does not forecast bird activity or migration. Such forecasts are available from <a href="https://birdcast.org/migration-tools/migration-forecast-maps/" target="_blank" rel="noopener noreferrer">BirdCast</a>.</p>
+    <h1>Acoustic Conditions Forecast</h1>
+    <p class="lede">Plan outdoor recordings with hourly estimates of background noise and interference.</p>
   </header>
-
   <main>
-    <section class="card">
+    <section class="card" aria-label="Recording site">
+      <div class="sitebar">
+        <div><strong id="locationResolved">Recording site</strong>
+          <div class="muted" id="siteInfo"></div></div>
+        <div class="actions">
+          <button class="secondary" id="changeSite" aria-controls="setup">Change site</button>
+          <button id="runBtn">Update forecast</button>
+        </div>
+      </div>
+      <div id="status" class="status" role="status"></div>
+      <details id="diagnostic" hidden><summary>Technical details</summary><p id="errorText"></p></details>
+      <details id="setup">
+        <summary>Location and recording settings</summary>
+        <div class="grid controls">
+          <div><label for="saved">Saved sites</label><select id="saved"><option value="">New site</option></select></div>
+          <div><label for="siteName">Site name (optional)</label><input id="siteName" maxlength="60" placeholder="Back garden"></div>
+          <div><label for="units">Wind / precipitation</label><select id="units"><option value="mixed">mph / mm</option><option value="metric">m/s / mm</option><option value="imperial">mph / in</option></select></div>
+        </div>
+        <details id="mapPanel"><summary>Map, device location and coordinates</summary>
       <div class="grid controls">
         <div>
           <label for="latitude">Latitude</label>
@@ -466,20 +525,15 @@
           <input id="longitude" type="number" min="-180" max="180" step="0.00001" value="-71.18050" />
         </div>
         <div class="timezone-field">
-          <label for="timezone">Timezone</label>
+          <label for="timezone">Time zone</label>
           <input id="timezone" type="text" value="auto" aria-describedby="tzHelp" />
-          <p id="tzHelp" class="muted">Use <strong>auto</strong> or an IANA value such as America/New_York.</p>
+          <p id="tzHelp" class="muted">Leave on auto to follow the site, or enter a zone such as America/New_York.</p>
         </div>
       </div>
-      <div class="grid controls">
-        <div><label for="microphoneHeight">Microphone height above ground (m)</label>
-          <input id="microphoneHeight" type="number" min="0.5" max="30" step="0.1" value="2" aria-describedby="heightHelp" />
-          <p id="heightHelp" class="muted">Default: 2 m (6.6 ft). Saved for your setup; it does not yet change the forecast.</p></div>
-      </div>
       <div class="map-wrap">
-        <label for="locationMap">Recording location</label>
+        <strong>Recording location</strong>
         <div class="location-tools">
-          <p id="locationSource" class="muted" aria-live="polite">Using the built-in default while an approximate location is checked.</p>
+          <p id="locationSource" class="muted" aria-live="polite">Checking for an approximate location…</p>
           <button class="secondary" id="deviceLocationBtn" type="button">Use device location</button>
         </div>
         <p class="muted location-permission-note">Your browser or device may ask for location access.</p>
@@ -490,10 +544,24 @@
         <div id="locationMap" role="application" aria-label="Click map to set latitude and longitude"></div>
         <p class="muted">Click the map or drag the marker to select latitude and longitude. Requires an internet connection.</p>
       </div>
-      <h2 class="settings-heading">Local noise settings</h2>
+        </details>
+        <div class="grid controls">
+          <div><label for="period">Recording period</label>
+            <select id="period">
+              <option value="night">Astronomical night</option>
+              <option value="sun">Sunset to sunrise</option>
+              <option value="dawn">Dawn (sunrise hour ± 1 hour)</option>
+              <option value="day">Daytime</option>
+              <option value="full">Full day (24 hours)</option>
+              <option value="custom">Custom hours</option>
+            </select></div>
+          <div hidden id="startBox"><label for="fromHour">First hour (local)</label><select id="fromHour"></select></div>
+          <div hidden id="endBox"><label for="toHour">Last hour (inclusive)</label><select id="toHour"></select></div>
+        </div>
+      <h2 class="settings-heading">Recording environment</h2>
       <div class="foliage-controls">
         <div>
-          <label for="foliageWeight">Foliage</label>
+          <label for="foliageWeight">Nearby vegetation</label>
           <select id="foliageWeight" aria-describedby="foliageHelp">
             <option value="1.00">Minimal / open site</option>
             <option value="1.15">Light / sparse trees</option>
@@ -501,57 +569,70 @@
             <option value="1.60">Heavy / dense trees near mic</option>
           </select>
         </div>
-        <p id="foliageHelp" class="muted">Leaves rustling in the wind can cover faint bird calls.</p>
+        <p id="foliageHelp" class="muted">Leaves rustling in the wind can cover faint sounds.</p>
       </div>
       <div class="foliage-controls">
         <div>
-          <label for="insectNoise">Insects</label>
+          <label for="insectNoise">Expected insect sounds</label>
           <select id="insectNoise" aria-describedby="insectHelp">
+            <option value="ignore">Ignore insect sounds when scoring</option>
             <option value="low" selected>Low / not noticeable</option>
             <option value="moderate">Moderate / audible insects</option>
             <option value="heavy">Heavy / dense insect chorus</option>
           </select>
         </div>
-        <p id="insectHelp" class="muted">Insect sounds can overlap bird calls, making them harder to hear or pick out in a spectrogram.</p>
+        <p id="insectHelp" class="muted">Choose what you expect to hear. Both settings apply to all dates, including past conditions.</p>
       </div>
       <div class="option-row">
         <input id="includeHumanNoise" type="checkbox" />
         <div>
-          <label for="includeHumanNoise">Check human-made noise context</label>
-          <p class="muted">Shows nearby mapped roads and airports. Actual noise levels and propagation from these sources are not predicted.</p>
+          <label for="includeHumanNoise">Show nearby roads and airports</label>
+          <p class="muted">Map context only. These sources do not affect the score.</p>
         </div>
       </div>
-      <div class="actions" style="margin-top: 1rem;">
-        <button id="runBtn">Generate forecast</button>
-        <button class="secondary" id="downloadTxtBtn" disabled>Download TXT</button>
-        <button class="secondary" id="downloadJsonBtn" disabled>Download JSON</button>
+        <details><summary>Recording equipment (optional)</summary>
+      <div class="grid controls">
+        <div><label for="microphoneHeight">Microphone height above ground (m)</label>
+          <input id="microphoneHeight" type="number" min="0.5" max="30" step="0.1" placeholder="Optional" aria-describedby="heightHelp" />
+          <p id="heightHelp" class="muted">Site information only. Height does not affect the score.</p></div>
       </div>
-      <div id="locationResolved" class="location-resolved" aria-live="polite"></div>
-      <div id="status" class="status"></div>
+        </details>
+        <div class="actions"><button class="secondary" id="remember">Remember site on this device</button><button class="secondary" id="forget" disabled>Forget site</button></div>
+        <p class="muted" id="saveNote" role="status">Saving stores coordinates and settings in this browser. Saved sites refresh automatically on return.</p>
+        <button id="apply">Update forecast</button>
+      </details>
     </section>
-
-
-    <section id="forecastSection" class="section-block" aria-live="polite" hidden>
-      <h2>Your next three nights</h2>
-      <p class="muted">Higher scores mean less expected interference from wind, precipitation, rustling leaves and insects. Ratings are planning estimates, not guarantees.</p>
+    <section id="forecastSection" class="section-block" hidden>
+      <h2 id="periodTitle">Recording conditions</h2>
+      <p id="comparison" role="status"></p>
+      <details id="nearby" hidden><summary>Nearby roads and airports</summary><p id="context"></p></details>
+      <p id="warning" hidden></p>
+      <nav id="quick" aria-label="Jump to a forecast period"></nav>
       <div id="forecastSummary" class="grid summary"></div>
+      <a href="#historyExportSection" id="showDownloads">Download data</a>
     </section>
-
-    <section id="observedSection" class="section-block" aria-live="polite" hidden>
-      <h2>Previous nights</h2>
+    <details id="observedSection" class="section-block" hidden>
+      <summary>Past acoustic conditions</summary>
+      <p>Modeled weather with your current vegetation and insect settings. Actual conditions at the recorder may have differed.</p>
+      <p id="pastStatus" role="status"></p>
       <div id="observedSummary" class="grid summary"></div>
-    </section>
-
-    <section id="historyExportSection" class="card section-block" aria-label="Historical export">
-      <h2>Historical export</h2>
-      <p class="muted">Export nightly acoustic estimates for an evening-date range. Uses Open-Meteo Historical Weather API data; practical browser exports are capped at 366 nights per file.</p>
+    </details>
+    <details id="historyExportSection" class="section-block">
+      <summary>Download data</summary>
+      <div class="actions">
+        <button class="secondary" id="downloadTxtBtn" disabled>Download report (TXT)</button>
+        <button class="secondary" id="downloadJsonBtn" disabled>Download results (JSON)</button>
+      </div>
+      <p id="downloadNote" class="muted">Update the forecast to download results.</p>
+      <h3>Download past conditions</h3>
+      <p class="muted">Choose period start dates, up to 366 per file. Historical estimates use the current recording settings.</p>
       <div class="grid controls">
         <div>
-          <label for="exportStartDate">Start evening date</label>
+          <label for="exportStartDate">Start date</label>
           <input id="exportStartDate" type="date" />
         </div>
         <div>
-          <label for="exportEndDate">End evening date</label>
+          <label for="exportEndDate">End date</label>
           <input id="exportEndDate" type="date" />
         </div>
         <div>
@@ -565,44 +646,40 @@
       <div class="option-row">
         <input id="exportHourlyRows" type="checkbox" checked />
         <div>
-          <label for="exportHourlyRows">Include hourly rows</label>
-          <p class="muted">When unchecked, the export contains only one summary row per night.</p>
+          <label for="exportHourlyRows">Include hourly rows (CSV)</label>
+          <p class="muted">JSON always includes hourly data.</p>
         </div>
       </div>
       <div class="actions" style="margin-top: 1rem;">
-        <button class="secondary" id="exportHistoryBtn">Export historical acoustics</button>
+        <button class="secondary" id="exportHistoryBtn">Download historical data</button>
       </div>
-    </section>
-
-    <section class="footer-note" aria-label="Notes">
-      <h2>Notes</h2>
-      <details><summary>How the score works</summary>
-        <p>Start at 10 and subtract for wind noise, precipitation noise, wind-driven leaf rustle and the insect noise you select. Calm, dry conditions with little local noise can reach 10. Several noise sources together can reach 0. Each night averages the unrounded hourly scores and rounds once to the nearest half point.</p>
-        <p>9–10 Excellent · 8–8.5 Great · 7–7.5 Good · 6–6.5 Fair · 5–5.5 Marginal · 3–4.5 Poor · 0–2.5 Bad.</p>
-        <p>These noise sources can mask calls. Their point values are practical planning rules, not a validated measure of clarity, detection probability or microphone performance. Wind protection, shelter, bird distance and equipment also matter. A low score does not mean recording is useless.</p>
-        <p>Wind and gusts use the weather model’s 10 m height. Microphone height is site information only. Precipitation is water equivalent, not a measurement of rain noise; snow and rain can affect recordings differently. Missing wind, gust or precipitation data prevent a nightly rating. User-selected foliage and insect conditions apply to all displayed nights, including historical nights.</p>
-        <p>Temperature, humidity, visibility, clouds and pressure do not affect the score. No bird altitude, bending, sound loss in dB, best recording window or spectrogram detail is predicted. The experimental propagation model remains archived.</p>
-        <p>Completed-night precipitation retains the separate 18:00–06:00 local estimate shared with NFC Tools. Optional roads and airports are map context only and do not affect the score.</p>
-        <p>Background: <a href="https://answers.wildlifeacoustics.com/r/en-US/Song-Meter-SM5-User-Guide/Left-and-Right-Acoustic-High-Pass-Filter">Microphone wind noise</a>; <a href="https://arxiv.org/abs/1804.05502">Rain and insect interference in bird recordings</a>.</p>
-      </details>
-
-
-      <p><a href="https://github.com/AndrewW-NFC/nfc-acoustic-environment-forecast/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">License</a> · Version 4.0.0</p>
-    </section>
+      <p id="exportStatus" role="status"></p>
+    </details>
+    <details>
+      <summary>How the score works</summary>
+      <p>Each hour starts at 10. Wind and gusts together cost up to 7 points, precipitation up to 7, rustling leaves up to 1 and your insect setting up to 3. Scores stop at zero. We average unrounded hourly scores and round once to the nearest half point.</p>
+      <p>9–10 Excellent · 7–8.5 Good · 5–6.5 Fair · 3–4.5 Poor · 0–2.5 Very poor.</p>
+      <p>This planning estimate does not predict animal activity, measured sound levels, recording clarity or detection probability. Shelter, wind protection, equipment and distance to the sound source matter.</p>
+      <p>Open-Meteo models wind at 10 m. Precipitation is preceding-hour water equivalent. Rain and snow can sound different. Missing inputs or gaps prevent a complete rating.</p>
+      <p>Solar boundaries from sunrise-sunset.org are rounded down to the hour. Periods include both displayed timestamps. The separate historical precipitation total always covers 18:00–06:00 local time.</p>
+      <p>We use an approximate IP location on first visit. Forecasts send coordinates to weather, solar and place lookup services. Opening the map loads external map tiles.</p>
+    </details>
+    <p class="footer-note"><a href="LICENSE">License</a> · Version 5.0.0</p>
   </main>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="precipitation.js"></script>
   <script src="recording-score.js"></script>
   <script>
-    const MODEL_VERSION = "4.0.0";
+    const byId = id => document.getElementById(id);
+    const MODEL_VERSION = "5.0.0";
 
 
-    let acousticSettings = {microphone_m: 2};
+    let acousticSettings = {microphone_m: null};
 
     let lastStructured = null;
     let lastReport = "";
-    let lastBaseName = "NFC acoustic forecast";
+    let lastBaseName = "Acoustic Conditions Forecast";
 
     const els = {
       microphoneHeight: document.getElementById("microphoneHeight"),
@@ -662,7 +739,7 @@
       try {
         const parts = new Intl.DateTimeFormat("en-US", {
           timeZone: timezone,
-          hour12: false,
+
           hourCycle: "h23",
           year: "numeric",
           month: "2-digit",
@@ -721,18 +798,6 @@
       return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
     }
 
-    const DEFAULT_FORECAST_LABELS = ["Tonight", "Tomorrow Night", "Night Three"];
-    function forecastNightLabel(i, labels = DEFAULT_FORECAST_LABELS) {
-      return labels?.[i - 1] || `Night ${i}`;
-    }
-
-    function historicalNightLabel(i) {
-      if (i === 1) return "Last Night";
-      if (i === 2) return "Two Nights Ago";
-      if (i === 3) return "Three Nights Ago";
-      return `${i} Nights Ago`;
-    }
-
     function windToMps(value, unit) {
       if (!Number.isFinite(value) || value < 0) return null;
       const u = (unit || "").trim().toLowerCase().replace(/\s+/g, "");
@@ -748,7 +813,7 @@
     async function fetchJson(url, params) {
       const u = new URL(url);
       Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
-      const res = await fetch(u.toString());
+      const res = await fetch(u.toString(), {signal:AbortSignal.timeout(10000)});
       if (!res.ok) throw new Error(`${res.status} ${res.statusText}: ${await res.text()}`);
       return res.json();
     }
@@ -797,7 +862,7 @@
             }
             return out;
           }
-          
+
           async function detectTimezoneName(lat, lon, tzInput) {
             if (tzInput && tzInput.trim().toLowerCase() !== "auto") return tzInput.trim();
             const data = await fetchJson("https://api.open-meteo.com/v1/forecast", {
@@ -806,12 +871,13 @@
               current: "temperature_2m",
               timezone: "auto",
             });
-            return data.timezone || "America/New_York";
+            if (!data.timezone) throw Error("Time zone unavailable");
+            return data.timezone;
           }
-          
+
           async function detectRegionName(lat, lon) {
             const fallback = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
-          
+
             try {
               const fcc = await fetchJson("https://geo.fcc.gov/api/census/block/find", {
                 latitude: lat,
@@ -826,7 +892,7 @@
             } catch (_) {
               // Continue to global fallback.
             }
-          
+
             try {
               const osm = await fetchJson("https://nominatim.openstreetmap.org/reverse", {
                 lat,
@@ -844,10 +910,10 @@
             } catch (_) {
               // Use coordinate fallback below.
             }
-          
+
             return fallback;
           }
-          
+
           async function fetchForecast(lat, lon, timezone, forecastDays) {
             return parseHourlyPayload(await requestOpenMeteoJson("https://api.open-meteo.com/v1/forecast", {
               latitude:lat, longitude:lon, timezone, forecast_days:Math.max(3,forecastDays),
@@ -859,7 +925,7 @@
           async function fetchHistorical(lat, lon, timezone, daysBack = 3) {
             // Include today so the previous evening-date night can carry through
             // the post-midnight hours before astronomical dawn. Without this,
-            // "Last Night" can stop at 23:00 on the evening date.
+            // "Last Night" can stop at 23:00 on the date.
             const today = new Date(zonedNow(timezone));
             today.setHours(0, 0, 0, 0);
             const start = addDays(today, -daysBack);
@@ -875,162 +941,116 @@
             };
             return parseHourlyPayload(await requestOpenMeteoJson("https://archive-api.open-meteo.com/v1/archive", params), true);
           }
-          
-          const twilightCache = new Map();
-          async function getTwilightForDate(lat, lon, d, timezone) {
-            const key = `${lat},${lon},${dateIso(d)},${timezone}`;
-            if (twilightCache.has(key)) return twilightCache.get(key);
-            try {
-              const data = await fetchJson("https://api.sunrise-sunset.org/json", {
-                lat,
-                lng: lon,
-                date: dateIso(d),
-                formatted: 0,
-              });
-              if (data.status !== "OK") throw new Error(data.status || "Twilight API failed");
-              const dawn = instantToZonedLocalDate(new Date(data.results.astronomical_twilight_begin), timezone);
-              const dusk = instantToZonedLocalDate(new Date(data.results.astronomical_twilight_end), timezone);
-              const out = { dawn, dusk };
-              twilightCache.set(key, out);
-              return out;
-            } catch (err) {
-              const fallback = {
-                dawn: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 5, 30),
-                dusk: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 20, 0),
-              };
-              twilightCache.set(key, fallback);
-              return fallback;
-            }
-          }
-          
-          const nightWindowCache = new Map();
-          async function twilightWindowForEvening(lat, lon, eveningDate, timezone) {
-            const key = `${lat},${lon},${dateIso(eveningDate)},${timezone}`;
-            if (nightWindowCache.has(key)) return nightWindowCache.get(key);
-            const dusk = (await getTwilightForDate(lat, lon, eveningDate, timezone)).dusk;
-            const dawnNext = (await getTwilightForDate(lat, lon, addDays(eveningDate, 1), timezone)).dawn;
-            let start = floorHour(dusk);
-            let end = floorHour(dawnNext);
-            if (end <= start) end = new Date(eveningDate.getFullYear(), eveningDate.getMonth(), eveningDate.getDate() + 1, 5, 0);
-            const out = [start, end];
-            nightWindowCache.set(key, out);
-            return out;
-          }
-          
-          async function metricToNightKey(lat, lon, ts, timezone) {
-            const candidates = [new Date(ts.getFullYear(), ts.getMonth(), ts.getDate()), addDays(new Date(ts.getFullYear(), ts.getMonth(), ts.getDate()), -1)];
-            for (const eve of candidates) {
-              const [start, end] = await twilightWindowForEvening(lat, lon, eve, timezone);
-              if (ts >= start && ts <= end) return dateIso(eve);
-            }
-            return null;
-          }
-          
-          function checkHourlyContiguity(timestamps) {
-            if (timestamps.length <= 1) return [true, []];
-            const sorted = [...timestamps].sort((a, b) => a - b);
-            const gaps = [];
-            for (let i = 1; i < sorted.length; i++) {
-              if (sorted[i] - sorted[i - 1] !== 3600000) gaps.push([sorted[i - 1], sorted[i]]);
-            }
-            return [gaps.length === 0, gaps];
-          }
-          
-          async function analyzeNightWindows(lat, lon, metrics, reverseChronological = false, timezone) {
-            const windows = new Map();
-            for (const m of metrics) {
-              const key = await metricToNightKey(lat, lon, m.timestamp, timezone);
-              if (key) {
-                if (!windows.has(key)) windows.set(key, []);
-                windows.get(key).push(m);
-              }
-            }
-            const keys = [...windows.keys()].sort();
-            if (reverseChronological) keys.reverse();
-            const nights = [];
-            for (const key of keys) {
-              const [y, mo, da] = key.split("-").map(Number);
-              const evening = new Date(y, mo - 1, da);
-              const [twStart, twEnd] = await twilightWindowForEvening(lat, lon, evening, timezone);
-              const rows = windows.get(key).filter(w => w.timestamp >= twStart && w.timestamp <= twEnd).sort((a, b) => a.timestamp - b.timestamp);
-              if (!rows.length) continue;
-              const acousticRows = rows.map(w => ({ time: w.timestamp, weather: w }));
-              const times = acousticRows.map(r => r.time);
-              const [contiguous, gaps] = checkHourlyContiguity(times);
-              const night = {
-                night_date: key,
-                twilight_start: twStart,
-                twilight_end: twEnd,
-                window_start: times[0],
-                window_end: times[times.length - 1],
-                is_contiguous: contiguous,
-                gaps,
-                hours_count: times.length,
-                all_forecasts: acousticRows,
-              };
-              nights.push(night);
-            }
-            return nights;
-          }
-          
-          async function forecastWindowContext(lat, lon, timezone) {
-            const now = zonedNow(timezone);
-            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-            const yesterday = addDays(today, -1);
-            const [yesterdayStart, yesterdayEnd] = await twilightWindowForEvening(lat, lon, yesterday, timezone);
-            const [todayStart, todayEnd] = await twilightWindowForEvening(lat, lon, today, timezone);
 
-            // After local midnight but before the previous evening's night window closes:
-            // show the current tail of that window first, then the coming night later today.
-            if (now >= yesterdayStart && now <= yesterdayEnd) {
-              return {
-                anchor: yesterdayStart,
-                labels: ["Tonight’s Remaining Hours", "This Coming Night", "Night Three"],
-              };
-            }
+    const twilightCache = new Map();
+    function currentPeriod() {
+      return {kind:byId('period').value, first:Number(byId('fromHour').value), last:Number(byId('toHour').value)};
+    }
 
-            // After today's night window has begun, but before it closes the next morning:
-            // keep today's evening-date window first, but acknowledge that only remaining
-            // forecast hours are available.
-            if (now >= todayStart && now <= todayEnd) {
-              return {
-                anchor: todayStart,
-                labels: ["Tonight’s Remaining Hours", "Tomorrow Night", "Night Three"],
-              };
-            }
+    function solarTimes(lat, lon, date, timezone) {
+      const key = [lat,lon,dateIso(date),timezone].join('/');
+      if (!twilightCache.has(key)) {
+        const request = fetchJson('https://api.sunrise-sunset.org/json', {
+          lat, lng:lon, date:dateIso(date), formatted:0
+        }).then(data => {
+          if (data.status !== 'OK') throw Error('Solar times unavailable');
+          return data.results;
+        }).catch(()=>null);
+        twilightCache.set(key,request);
+      }
+      return twilightCache.get(key);
+    }
 
-            return {
-              anchor: todayStart,
-              labels: DEFAULT_FORECAST_LABELS,
-            };
-          }
-          
-          async function getBestNights(lat, lon, forecasts, daysAhead, timezone) {
-            const nights = await analyzeNightWindows(lat, lon, forecasts, false, timezone);
-            const context = await forecastWindowContext(lat, lon, timezone);
-            const selected = nights.filter(n => n.twilight_start >= context.anchor).slice(0, daysAhead);
-            selected.forEach((night, i) => {
-              night.forecast_label = forecastNightLabel(i + 1, context.labels);
-            });
-            return selected;
-          }
-          
-          async function getHistoricalNights(lat, lon, historical, daysBack = 3, timezone) {
-            const nights = await analyzeNightWindows(lat, lon, historical, true, timezone);
-            const now = zonedNow(timezone);
-            // Observed nights should be completed nights only. This prevents the
-            // current evening-date window from appearing as "Last Night" when only
-            // its first one or two post-dusk hours are available from today's
-            // historical payload.
-            return nights.filter(night => night.twilight_end <= now).slice(0, daysBack);
-          }
-          
+    async function recordingWindow(lat,lon,date,timezone,period) {
+      let approximate=false;
+      async function solar(day,key,fallback) {
+        const data=await solarTimes(lat,lon,day,timezone);
+        if (data?.[key] && Number.isFinite(Date.parse(data[key]))) {
+          const local=instantToZonedLocalDate(new Date(data[key]),timezone);
+          if (dateIso(local)===dateIso(day)) return floorHour(local);
+        }
+        approximate=true;
+        return addHours(day,fallback);
+      }
+      let start,end;
+      const next=addDays(date,1);
+      switch(period.kind) {
+        case 'full': start=date; end=addHours(date,23); break;
+        case 'custom':
+          start=addHours(date,period.first);
+          end=addHours(period.last<period.first?next:date,period.last);
+          break;
+        case 'dawn': {
+          const rise=await solar(date,'sunrise',6);
+          start=rise.getHours()===0?rise:addHours(rise,-1); end=addHours(rise,1); break;
+        }
+        case 'day':
+          start=await solar(date,'sunrise',6);
+          end=await solar(date,'sunset',18); break;
+        case 'sun':
+          start=await solar(date,'sunset',18);
+          end=await solar(next,'sunrise',6); break;
+        default:
+          start=await solar(date,'astronomical_twilight_end',20);
+          end=await solar(next,'astronomical_twilight_begin',5);
+      }
+      if (end<start) throw Error('Invalid solar times. Try a custom recording period.');
+      return {start,end,approximate};
+    }
+
+    function periodRows(metrics) {
+      const rows=new Map();
+      for(const m of metrics) {
+        const key=localIso(m.timestamp);
+        rows.set(key,rows.has(key)?null:m);
+      }
+      return rows;
+    }
+
+    function makePeriod(date,window,rows,now=null) {
+      const partial=!!now && window.start<now;
+      let start=window.start;
+      if(partial) start=addHours(floorHour(now),1);
+      if(start>window.end) return null;
+      const samples=[];
+      for(let time=start;time<=window.end;time=addHours(time,1)) {
+        const weather=rows.get(localIso(time)) || {wind_speed_10m:null,gust_speed_10m:null,precipitation:null};
+        samples.push({time,weather});
+      }
+      return {night_date:dateIso(date),twilight_start:window.start,twilight_end:window.end,
+        window_start:start,window_end:window.end,approximate:window.approximate,partial,
+        hours_count:samples.length,all_forecasts:samples};
+    }
+
+    async function periods(lat,lon,timezone,metrics,period,mode,first,last) {
+      const now=zonedNow(timezone);
+      const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+      const rows=periodRows(metrics), result=[];
+      const forecast=mode==='forecast', past=mode==='past';
+      const start=first || (past?today:addDays(today,-1));
+      const limit=last || addDays(today,past?-3:3);
+      for(let d=start;past?d>=limit:d<=limit;d=addDays(d,past?-1:1)) {
+        const window=await recordingWindow(lat,lon,d,timezone,period);
+        if(past && window.end>=now) continue;
+        const n=makePeriod(d,window,rows,forecast?now:null);
+        if(!n) continue;
+        const night=['night','sun'].includes(period.kind);
+        const day=d.toLocaleDateString('en-US',{weekday:'long'});
+        n.forecast_label=n.partial?(night?'Rest of tonight':'Remaining hours'):
+          night && dateIso(d)===dateIso(today)?'Tonight':
+          night && dateIso(d)===dateIso(addDays(today,1))?'Tomorrow night':day+(night?' night':'');
+        result.push(n);
+        if(mode!=='export' && result.length===3) break;
+      }
+      return result;
+    }
+
           function serializeNight(night, label, type, localNoiseContext = null) {
             const settings={foliage:Number(els.foliageWeight.value),insects:els.insectNoise.value};
             const hourly=night.all_forecasts.map(row=>({timestamp:localIso(row.time),
               recording:RecordingScore.analyze(row.weather,settings),precipitation_mm:row.weather.precipitation,
               wind_10m_ms:row.weather.wind_speed_10m,gust_10m_ms:row.weather.gust_speed_10m}));
-            return {type,label,night_date:night.night_date,window_start:localIso(night.window_start),window_end:localIso(night.window_end),
+            return {type,label,period:currentPeriod(),approximate:!!night.approximate,partial:!!night.partial,night_date:night.night_date,window_start:localIso(night.window_start),window_end:localIso(night.window_end),
               hours_count:hourly.length,microphone_height_m:acousticSettings.microphone_m,
               rating:RecordingScore.summarize(hourly,night.is_contiguous!==false),
               precipitation_summary:night.precipitation_summary || null,
@@ -1042,8 +1062,8 @@
               location:{latitude:lat,longitude:lon,timezone,region_state_name:regionName},
               acoustic_method:"Heuristic 0–10 recording-noise index; not a calibrated clarity or detection prediction.",
               assumptions:acousticAssumptions,microphone_height_m:acousticSettings.microphone_m,
-              forecast_nights:forecastNights.map((n,i)=>serializeNight(n,n.forecast_label || forecastNightLabel(i+1),"forecast",localNoiseResources?buildNoiseContextForNight(localNoiseResources,n):null)),
-              historical_nights:historicalNights.map((n,i)=>serializeNight(n,historicalNightLabel(i+1),"historical",localNoiseResources?buildNoiseContextForNight(localNoiseResources,n):null))};
+              forecast_nights:forecastNights.map((n,i)=>serializeNight(n,n.forecast_label || n.night_date,"forecast",localNoiseResources?buildNoiseContextForNight(localNoiseResources,n):null)),
+              historical_nights:historicalNights.map((n,i)=>serializeNight(n,n.forecast_label || n.night_date,"historical",localNoiseResources?buildNoiseContextForNight(localNoiseResources,n):null))};
           }
 
                 function compassDirection(deg) {
@@ -1383,12 +1403,12 @@
 
                 function generateReport(lat,lon,timezone,regionName,forecastNights,historicalNights,localNoiseResources=null) {
                   const data=generateStructuredOutput(lat,lon,timezone,regionName,forecastNights,historicalNights,localNoiseResources);
-                  return [`NFC recording forecast — ${regionName} (${timezone})`,
+                  return [`Acoustic Conditions Forecast — ${regionName} (${timezone})`,
                     "Planning estimates for noise interference, not guaranteed recording quality.",
                     ...[...data.forecast_nights,...data.historical_nights].map(n=>[
-                      `\n${n.label}: ${n.rating.score_10==null?'—':n.rating.score_10.toFixed(1)+'/10'} — ${n.rating.descriptor}`,
+                      `\n${n.label}: ${n.rating.score_10==null?'—':n.rating.score_10+'/10'} — ${n.rating.descriptor}`,
                       `${n.window_start}–${n.window_end}`,
-                      n.rating.expectation,`Top acoustic issue: ${n.rating.top_issue}`,n.rating.explanation,
+                      n.rating.outlook,n.rating.explanation,trend(n),n.approximate?"Approximate solar times":"",
                       `Rated hours: ${n.rating.available_hours}/${n.rating.total_hours}`,
                       ...Object.entries(n.rating.deductions||{}).map(([k,v])=>`${k}: average deduction ${v.toFixed(2)}`),
                       `Foliage: ${n.local_settings.foliage}; insects: ${n.local_settings.insects}`,
@@ -1397,65 +1417,83 @@
                       ...n.hourly.map(h=>`${h.timestamp}: ${hourText(h)}`)
                     ].join("\n")),"\nAbout the score",...acousticAssumptions].join("\n");
                 }
-                function renderNightCard(n) {
-                  const r=n.rating;
-                  const qualityClass=r.score_10==null?'':r.score_10>=9?'quality-excellent':r.score_10>=8?'quality-very-good':r.score_10>=7?'quality-good':r.score_10>=6?'quality-fair':r.score_10>=3?'quality-poor':'quality-very-poor';
-                  const card=document.createElement("article");
-                  card.className=`card night-card${n.type==='historical'?' observed-card':''}`;
-                  card.innerHTML=`<div class="badge-row"><span class="badge ${qualityClass}">${escapeHtml(r.descriptor)}</span></div>
-                    <h3>${escapeHtml(n.label)}</h3>
-                    <div class="score">${r.score_10==null?'—':r.score_10.toFixed(1)+'/10'}</div>
-                    <p>${escapeHtml(r.expectation)}</p>
-                    <table><tbody><tr><th>Top acoustic issue</th><td>${escapeHtml(r.top_issue)}<br>${escapeHtml(r.explanation)}</td></tr></tbody></table>
-                    <details class="night-conditions-details"><summary>Night conditions</summary>
-                      <p>${escapeHtml(n.window_start.replace('T',' '))}–${escapeHtml(n.window_end.replace('T',' '))} (local time)</p>
-                      <p>${r.available_hours}/${r.total_hours} returned hours have the data needed to score.</p>
-                      ${r.deductions?`<table><thead><tr><th>Noise source</th><th>Average deduction</th></tr></thead><tbody>${Object.entries(r.deductions).map(([k,v])=>`<tr><th>${escapeHtml(k)}</th><td>−${v.toFixed(2)}</td></tr>`).join('')}</tbody></table><p class="muted">Each hour starts at 10 and cannot fall below 0. The night averages those hourly scores, then rounds to the nearest half point.</p>`:''}
-                      <p>Foliage: ${escapeHtml(n.local_settings.foliage)}. Insects: ${escapeHtml(n.local_settings.insects)}. These are your settings for all nights shown.</p>
-                      <p>Microphone height: ${n.microphone_height_m} m (site information only).</p>
-                      ${n.precipitation_summary?`<p>${escapeHtml(OvernightPrecipitation.summaryText(n.precipitation_summary))}</p>`:''}
-                      ${n.human_noise_context?`<p>${escapeHtml(localNoiseContextSummary(n.human_noise_context))}</p>`:''}
-                      <details><summary>Hourly estimates</summary>${n.hourly.map(h=>`<p><strong>${escapeHtml(h.timestamp.slice(11,16))}</strong> ${escapeHtml(hourText(h))}</p>`).join('')}</details>
-                    </details>`;
-                  return card;
-                }
+    function trend(n) {
+      if(n.rating.score_10==null || n.hourly.length<4) return '';
+      const split=Math.floor(n.hourly.length/2);
+      const average=hours=>hours.reduce((sum,h)=>sum+h.recording.raw_score_10,0)/hours.length;
+      const delta=average(n.hourly.slice(split))-average(n.hourly.slice(0,split));
+      return Math.abs(delta)<1?'':`The second half looks ${delta>0?'quieter':'noisier'} on average.`;
+    }
 
-                function renderNightColumns(container, nights) {
-                  container.innerHTML = "";
-                  const columnCount = Math.min(3, Math.max(1, nights.length));
-                  const columns = Array.from({ length: columnCount }, () => {
-                    const col = document.createElement("div");
-                    col.className = "summary-column";
-                    container.appendChild(col);
-                    return col;
-                  });
+    function comparePeriods(nights) {
+      const ranked=nights.filter(n=>n.rating.score_10!=null).sort((a,b)=>b.rating.score_10-a.rating.score_10);
+      if(ranked.length<nights.length) return 'Incomplete weather data limits comparison. Check available hours below.';
+      if(ranked.length<2) return '';
+      const lead=ranked[0].rating.score_10;
+      if(lead-ranked.at(-1).rating.score_10<1) return 'Similar recording conditions across all three periods.';
+      const subject=period=>period.partial?(period.label==='Rest of tonight'?'The rest of tonight':'The remaining hours'):period.label;
+      if(lead-ranked[1].rating.score_10<1) return `Most expected interference · ${subject(ranked.at(-1))}`;
+      return `Quietest estimate · ${subject(ranked[0])} (${lead}/10)`;
+    }
 
-                  nights.forEach((night, i) => {
-                    columns[i % columnCount].appendChild(renderNightCard(night, nights));
-                  });
-                }
+    function measurements() {
+      const metric=byId('units').value==='metric', imperial=byId('units').value==='imperial';
+      return {speed:metric?'m/s':'mph',amount:imperial?'in':'mm',
+        wind:v=>v==null?'—':(metric?v:mpsToMph(v)).toFixed(1),
+        precip:v=>v==null?'—':(imperial?mmToInches(v):v).toFixed(imperial?3:2)};
+    }
 
-                function renderSummary(structured) {
-                  renderNightColumns(els.forecastSummary, structured.forecast_nights);
-                  renderNightColumns(els.observedSummary, structured.historical_nights);
-            
-                  els.forecastSection.hidden = structured.forecast_nights.length === 0;
-                  els.observedSection.hidden = structured.historical_nights.length === 0;
-                }
-            
+    function renderNightCard(n) {
+      const r=n.rating, score=r.score_10, units=measurements();
+      const quality=score==null?'':score>=9?'excellent':score>=7?'good':score>=5?'fair':score>=3?'poor':'very-poor';
+      const card=document.createElement('article');
+      card.className='card night-card';
+      const date=stamp=>parseLocalDateTime(stamp).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+      const first=n.window_start.slice(11), last=n.window_end.slice(11);
+      const range=date(n.window_start)+' · '+first+(n.window_start===n.window_end?'':' – '+
+        (date(n.window_end)===date(n.window_start)?'':date(n.window_end)+' · ')+last);
+      const rain=n.hourly.filter(h=>h.precipitation_mm>0);
+      const precip=rain.length?`Precipitation in ${rain.length} of ${n.hourly.length} hourly estimates.`:
+        n.hourly.every(h=>h.precipitation_mm===0)?'No precipitation indicated.':'Precipitation data incomplete.';
+      card.innerHTML=`
+        <h3>${escapeHtml(n.label)}</h3>
+        <div class="muted">${range}</div>
+        ${n.approximate?'<small>Approximate solar times</small>':''}
+        <div class="badge-row"><div class="score">${score==null?'—':score+'<small>/10</small>'}</div>
+          <span class="badge quality-${quality}">${r.descriptor}</span></div>
+        <div class="outlook"><strong>${escapeHtml(r.outlook)}</strong>
+        <p>${escapeHtml(r.explanation)}</p>
+        <p>${precip} ${trend(n)}</p></div>
+        <div aria-hidden="true" class="chart">${n.hourly.map(h=>{
+          const v=h.recording.score_10;
+          return `<span title="${h.timestamp.slice(11)} · ${v==null?'Unavailable':v+'/10'}" class="${v==null?'missing':''}" style="height:${v==null?100:Math.max(5,v*10)}%"></span>`;
+        }).join('')}</div>
+        <div class="axis" aria-hidden="true"><span>${first}</span>Hourly score / 10<span>${last}</span></div>
+        <details><summary>Hourly conditions</summary>
+          <table class="hourly"><caption>Wind and gusts in ${units.speed} at 10 m. Precipitation in ${units.amount} over the preceding hour. A dash marks missing data.</caption>
+          <thead><tr><th>Time</th><th>Score</th><th>Wind</th><th>Gust</th><th>Precip.</th></tr></thead>
+          <tbody>${n.hourly.map(h=>`<tr><th scope="row">${h.timestamp.slice(11)}</th><td>${h.recording.score_10??'—'}</td><td>${units.wind(h.wind_10m_ms)}</td><td>${units.wind(h.gust_10m_ms)}</td><td>${units.precip(h.precipitation_mm)}</td></tr>`).join('')}</tbody></table>
+        </details>`;
+      return card;
+    }
+
+    function renderNightColumns(container,nights) {
+      container.replaceChildren(...nights.map(renderNightCard));
+    }
+
                 function escapeHtml(s) {
                   return String(s).replace(/[&<>'"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;","\"":"&quot;"}[c]));
                 }
-            
+
                 function sanitizeFilename(text) {
-                  return text.replace(/[<>:"/\\|?*]+/g, "-").replace(/\s+/g, " ").trim().replace(/^\.+|\.+$/g, "") || "NFC acoustic forecast";
+                  return text.replace(/[<>:"/\\|?*]+/g, "-").replace(/\s+/g, " ").trim().replace(/^\.+|\.+$/g, "") || "Acoustic Conditions Forecast";
                 }
-            
+
                 function buildOutputBasename(lat, lon, regionName, forecastNights) {
                   const first = forecastNights[0]?.twilight_start ? dateIso(forecastNights[0].twilight_start) : dateIso(new Date());
-                  return sanitizeFilename(`Acoustic forecast - ${regionName || `${lat.toFixed(4)}, ${lon.toFixed(4)}`} - ${first}`);
+                  return sanitizeFilename(`Acoustic Conditions Forecast - ${regionName || `${lat.toFixed(4)}, ${lon.toFixed(4)}`} - ${first}`);
                 }
-            
+
                 function downloadFile(filename, content, type) {
                   const blob = new Blob([content], { type });
                   const url = URL.createObjectURL(blob);
@@ -1467,7 +1505,7 @@
                   a.remove();
                   URL.revokeObjectURL(url);
                 }
-            
+
 
                 async function fetchHistoricalRange(lat, lon, timezone, startDateIso, endDateIso) {
                   const params = {
@@ -1506,7 +1544,7 @@
                   const deductions=r=>Object.fromEntries(Object.entries(r.deductions||{}).map(([k,v])=>[k.toLowerCase().replaceAll(' ','_')+'_deduction',v]));
                   const rows=[{...base,row_type:"night_summary",night_date:n.night_date,hours_count:n.hours_count,
                     window_start:n.window_start,window_end:n.window_end,score_10:n.rating.score_10,descriptor:n.rating.descriptor,
-                    available_hours:n.rating.available_hours,top_issue:n.rating.top_issue,...deductions(n.rating),
+                    available_hours:n.rating.available_hours,outlook:n.rating.outlook,top_issue:n.rating.outlook,approximate:n.approximate,period:n.period.kind,...deductions(n.rating),
                     ...Object.fromEntries(Object.entries(n.precipitation_summary||{}).filter(([k])=>k!=="intervals").map(([k,v])=>[`overnight_${k}`,v]))}];
                   if(includeHourlyRows) for(const h of n.hourly) rows.push({...base,row_type:"hourly",night_date:n.night_date,timestamp:h.timestamp,
                     score_10:h.recording.score_10,descriptor:h.recording.descriptor,...deductions(h.recording),
@@ -1516,7 +1554,9 @@
                 }
 
                 async function exportHistoricalScoring() {
-                  if (!readAcousticSettings()) return;
+                  readAcousticSettings();
+                  const id=revision, period=currentPeriod();
+                  const setStatus=msg=>byId('exportStatus').textContent=msg;
                   const coordinates = coordinatesFromInputs();
                   if (!coordinates) {
                     setStatus("Enter a latitude from -90 to 90 and a longitude from -180 to 180.");
@@ -1526,39 +1566,40 @@
                   const startDate = els.exportStartDate.value;
                   const endDate = els.exportEndDate.value;
                   if (!startDate || !endDate) {
-                    setStatus("Choose a start and end evening date for the historical export.");
+                    setStatus("Choose a start and end date for the historical export.");
                     return;
                   }
                   const start = parseLocalDateTime(`${startDate}T00:00`);
                   const end = parseLocalDateTime(`${endDate}T00:00`);
                   if (end < start) {
-                    setStatus("End evening date must be the same as or later than the start evening date.");
+                    setStatus("End date must be the same as or later than the start date.");
                     return;
                   }
                   const nightCount = Math.round((end - start) / 86400000) + 1;
                   if (nightCount > 366) {
-                    setStatus("Historical export is capped at 366 evening dates per file. Choose a shorter range.");
+                    setStatus("Historical export is capped at 366 dates per file. Choose a shorter range.");
                     return;
                   }
-                  const processStart = performance.now();
+
                   els.exportHistoryBtn.disabled = true;
-                  els.runBtn.disabled = true;
-                  setStatus("Fetching timezone, region name, historical weather, and twilight windows for export...", true);
+
+                  setStatus("Preparing historical estimates…", true);
                   try {
                     twilightCache.clear();
-                    nightWindowCache.clear();
+
                     const [timezone, regionName] = await Promise.all([
                       detectTimezoneName(lat, lon, els.tz.value),
                       detectRegionName(lat, lon),
                     ]);
-                    els.tz.value = timezone;
-                    els.locationResolved.textContent = `Region: ${regionName}`;
+
+
                     const fetchEnd = dateIso(addDays(end, 1));
                     const metrics = await fetchHistoricalRange(lat, lon, timezone, startDate, fetchEnd);
-                    const nightsAll = await analyzeNightWindows(lat, lon, metrics, false, timezone);
-                    const nights = nightsAll.filter(n => n.night_date >= startDate && n.night_date <= endDate);
-                    if (!nights.length) throw new Error("No night windows were found for that date range.");
+                    const nightsAll = await periods(lat,lon,timezone,metrics,period,"export",start,end);
+                    const nights = nightsAll.filter(n => n.night_date >= startDate && n.night_date <= endDate && n.window_end < zonedNow(timezone));
+                    if (!nights.length) return setStatus("Choose dates with completed recording periods.");
                     await OvernightPrecipitation.fetchSummaries(nights, lat, lon, timezone);
+                    if(id!==revision) return setStatus("Settings changed. Download again for the current site.");
                     const structured = {
                       model_version: MODEL_VERSION,
                       generated_at: localIso(new Date()),
@@ -1577,76 +1618,151 @@
                       const rows = nights.flatMap(night => exportRowsForNight(night, els.exportHourlyRows.checked));
                       downloadFile(`${basename}.csv`, rowsToCsv(rows), "text/csv;charset=utf-8");
                     }
-                    const elapsedSecs = ((performance.now() - processStart) / 1000).toFixed(1);
-                    setStatus(`Done (took ${elapsedSecs} secs). Exported ${pluralizeNightCount(nights.length, "historical")}.`);
+
+                    setStatus(`Downloaded ${nights.length} historical periods.`);
                   } catch (err) {
                     console.error(err);
-                    setStatus(`Error: ${err.message}. If this is a browser CORS or privacy-blocking issue, try another browser or host the file on a simple static web server.`);
+                    setStatus("Could not download past conditions. Check the dates, time zone and connection, then try again.");
                   } finally {
                     els.exportHistoryBtn.disabled = false;
-                  els.runBtn.disabled = false;
+
                   }
                 }
 
-                async function runForecast() {
-                  if (!readAcousticSettings()) return;
-                  const coordinates = coordinatesFromInputs();
-                  const forecastDays = 3;
-                  if (!coordinates) {
-                    setStatus("Enter a latitude from -90 to 90 and a longitude from -180 to 180.");
-                    return;
-                  }
-                  const { lat, lon } = coordinates;
-                  const processStart = performance.now();
-                  els.runBtn.disabled = true;
-                  els.exportHistoryBtn.disabled = true;
-                  els.downloadTxtBtn.disabled = true;
-                  els.downloadJsonBtn.disabled = true;
-                  els.forecastSummary.innerHTML = "";
-                  els.observedSummary.innerHTML = "";
-                  els.forecastSection.hidden = true;
-                  els.observedSection.hidden = true;
-                  els.locationResolved.textContent = "";
-                  setStatus("Fetching timezone, region name, forecast, historical weather, and twilight windows...");
-                  try {
-                    twilightCache.clear();
-                    nightWindowCache.clear();
-                    const [timezone, regionName] = await Promise.all([
-                      detectTimezoneName(lat, lon, els.tz.value),
-                      detectRegionName(lat, lon),
-                    ]);
-                    els.tz.value = timezone;
-                    els.locationResolved.textContent = `Region: ${regionName}`;
-                    const [forecastMetrics, historicalMetrics] = await Promise.all([
-                      fetchForecast(lat, lon, timezone, forecastDays + 1),
-                      fetchHistorical(lat, lon, timezone, 3),
-                    ]);
-                    setStatus("Calculating nighttime acoustic conditions...");
-                    const forecastNights = await getBestNights(lat, lon, forecastMetrics, forecastDays, timezone);
-                    const historicalNights = await getHistoricalNights(lat, lon, historicalMetrics, 3, timezone);
-                    await OvernightPrecipitation.fetchSummaries(historicalNights, lat, lon, timezone);
-                    let localNoiseResources = null;
-                    if (els.includeHumanNoise.checked) {
-                      setStatus("Checking nearby roads, airports, and runway corridors", true);
-                      localNoiseResources = await fetchLocalNoiseResources(lat, lon);
-                    }
-                    lastStructured = generateStructuredOutput(lat, lon, timezone, regionName, forecastNights, historicalNights, localNoiseResources);
-                    lastReport = generateReport(lat, lon, timezone, regionName, forecastNights, historicalNights, localNoiseResources);
-                    lastBaseName = buildOutputBasename(lat, lon, regionName, forecastNights);
-                    renderSummary(lastStructured);
-                    els.downloadTxtBtn.disabled = false;
-                    els.downloadJsonBtn.disabled = false;
-                    const elapsedSecs = ((performance.now() - processStart) / 1000).toFixed(1);
-                    setStatus(`Done (took ${elapsedSecs} secs). Generated ${pluralizeNightCount(forecastNights.length, "forecast")} and ${pluralizeNightCount(historicalNights.length, "historical")}${els.includeHumanNoise.checked ? " with human-made noise context" : ""}.`);
-                  } catch (err) {
-                    console.error(err);
-                    setStatus(`Error: ${err.message}. If this is a browser CORS or privacy-blocking issue, try another browser or host the file on a simple static web server.`);
-                  } finally {
-                    els.exportHistoryBtn.disabled = false;
-                    els.runBtn.disabled = false;
-                  }
-                }
-            
+    let revision=0;
+    function invalidate() {
+      revision++;
+      lastStructured=null;
+      lastReport='';
+      els.downloadJsonBtn.disabled=els.downloadTxtBtn.disabled=true;
+      els.forecastSection.hidden=els.observedSection.hidden=true;
+      els.runBtn.disabled=byId('apply').disabled=false;
+      byId('diagnostic').hidden=true;
+      byId('siteInfo').textContent='';
+      els.locationResolved.textContent=siteLabel();
+      byId('downloadNote').textContent='Update the forecast to download current results.';
+      setStatus('Settings changed. Update the forecast to see current results.');
+    }
+
+    function siteLabel() {
+      const coords=coordinatesFromInputs();
+      return byId('siteName').value.trim() || (coords?`${coords.lat}, ${coords.lon}`:'Choose a site');
+    }
+
+    async function runForecast() {
+      invalidate();
+      locationWasManuallyChanged=true;
+      clearTimeout(locationInputTimer);
+      if(locationSource==='manual') updateMapFromInputs(false);
+      const id=revision, coords=coordinatesFromInputs(), period=currentPeriod();
+      if(!coords) {
+        byId('setup').open=byId('mapPanel').open=true;
+        setStatus('Enter a latitude from −90 to 90 and a longitude from −180 to 180.');
+        return;
+      }
+      readAcousticSettings();
+      const {lat,lon}=coords;
+      els.runBtn.disabled=byId('apply').disabled=true;
+      byId('setup').open=false;
+      setStatus('Getting weather for the recording site…');
+      twilightCache.clear();
+      const place=detectRegionName(lat,lon);
+      try {
+        const timezone=await detectTimezoneName(lat,lon,els.tz.value);
+        if(id!==revision) return;
+        const now=zonedNow(timezone);
+        if(!exportDatesEdited) initializeHistoricalExportDates(now);
+        const metrics=await fetchForecast(lat,lon,timezone,5);
+        if(id!==revision) return;
+        const forecast=await periods(lat,lon,timezone,metrics,period,'forecast');
+        if(id!==revision) return;
+        let region=siteLabel(), history=[], resources=null, pending=1+Number(els.includeHumanNoise.checked);
+        function publish() {
+          if(id!==revision) return;
+          const args=[lat,lon,timezone,region,forecast,history,resources];
+          lastStructured=generateStructuredOutput(...args);
+          lastReport=generateReport(...args);
+          lastBaseName=buildOutputBasename(lat,lon,region,forecast);
+          els.downloadJsonBtn.disabled=els.downloadTxtBtn.disabled=false;
+          byId('downloadNote').textContent=pending?'Downloads include available results. Additional data is loading.':
+            'Downloads include all displayed periods and exact site coordinates in JSON.';
+        }
+        publish();
+        const nights=lastStructured.forecast_nights;
+        byId('periodTitle').textContent='Recording conditions · '+byId('period').selectedOptions[0].textContent;
+        byId('comparison').textContent=comparePeriods(nights);
+        byId('warning').hidden=!forecast.some(n=>n.approximate);
+        byId('warning').textContent='Solar times were unavailable for some dates. Marked periods use approximate local hours.';
+        renderNightColumns(els.forecastSummary,nights);
+        byId('quick').replaceChildren(...nights.map((n,i)=>{
+          const link=document.createElement('a');
+          const id='period-'+i;
+          els.forecastSummary.children[i].id=id;
+          link.href='#'+id;
+          const day=parseLocalDateTime(n.window_start).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+          link.textContent=n.partial?'Remaining':day;
+          const value=document.createElement('strong');
+          value.textContent=n.rating.score_10==null?'—':n.rating.score_10+'/10';
+          link.append(value);
+          return link;
+        }));
+        els.forecastSection.hidden=els.observedSection.hidden=false;
+        byId('pastStatus').textContent='Loading historical estimates…';
+        els.observedSummary.replaceChildren();
+        byId('nearby').hidden=!els.includeHumanNoise.checked;
+        byId('context').textContent=els.includeHumanNoise.checked?'Checking nearby roads and airports…':'';
+        byId('siteInfo').textContent=`${lat}, ${lon}`;
+        setStatus(locationSource==='default'?'Using the example site. Change site to see your forecast.':'');
+        place.then(name=>{
+          if(id!==revision) return;
+          region=name;
+          if(name===lat.toFixed(4)+', '+lon.toFixed(4) && !byId('siteName').value.trim()) {
+            els.locationResolved.textContent=locationSource==='approximate'?'Approximate site':'Recording site';
+            return;
+          }
+          els.locationResolved.textContent=byId('siteName').value.trim() || name;
+          publish();
+        });
+        async function loadHistory() {
+          try {
+            const past=await fetchHistorical(lat,lon,timezone,3);
+            if(id!==revision) return;
+            const results=await periods(lat,lon,timezone,past,period,'past');
+            if(id!==revision) return;
+            await OvernightPrecipitation.fetchSummaries(results,lat,lon,timezone);
+            if(id!==revision) return;
+            history=results;
+            byId('pastStatus').textContent=results.length?'':'No completed periods available.';
+          } catch {
+            if(id===revision) byId('pastStatus').textContent='Past weather is unavailable. Update the forecast to retry.';
+          } finally {
+            if(id===revision) {
+              pending--;
+              publish();
+              renderNightColumns(els.observedSummary,lastStructured.historical_nights);
+            }
+          }
+        }
+        els.runBtn.disabled=byId('apply').disabled=false;
+        loadHistory();
+        if(els.includeHumanNoise.checked) {
+          try {
+            resources=await fetchLocalNoiseResources(lat,lon);
+            if(id!==revision) return;
+            byId('context').textContent='Nearby features for the first period · '+localNoiseContextSummary(buildNoiseContextForNight(resources,forecast[0]));
+          } catch {
+            if(id===revision) byId('context').textContent='Nearby road and airport information unavailable.';
+          } finally { pending--; publish(); }
+        }
+      } catch(err) {
+        if(id!==revision) return;
+        setStatus('Could not load the forecast. Check your connection and time zone, then try again.');
+        byId('diagnostic').hidden=false;
+        byId('errorText').textContent=err.message;
+      } finally {
+        if(id===revision) els.runBtn.disabled=byId('apply').disabled=false;
+      }
+    }
 
                 let locationMap = null;
                 let locationMarker = null;
@@ -1667,6 +1783,7 @@
                   if (source === "approximate") {
                     return "Approximate location based on your internet connection. Adjust the map or coordinates for your recorder site.";
                   }
+                  if (source === "saved") return "Using saved coordinates.";
                   if (source === "device") return "Device location selected.";
                   if (source === "manual") return "Recording location selected manually.";
                   return "Using the built-in default location.";
@@ -1712,6 +1829,7 @@
                     els.lat.value = formatCoordinate(lat);
                     els.lon.value = formatCoordinate(lon);
                   }
+                  if (updateInputs && ['manual','device'].includes(source)) invalidate();
                   if (locationMarker) locationMarker.setLatLng([lat, lon]);
                   if (centerMap && locationMap) locationMap.setView([lat, lon], locationMap.getZoom());
                   refreshRecorderPopup(lat, lon, true);
@@ -1728,8 +1846,8 @@
                     });
                     if (!response.ok) return null;
                     const data = await response.json();
-                    const lat = Number(data.location?.latitude);
-                    const lon = Number(data.location?.longitude);
+                    const lat = data.location?.latitude;
+                    const lon = data.location?.longitude;
                     if (!validCoordinates(lat, lon)) return null;
                     return {
                       lat: Math.round(lat * 100) / 100,
@@ -1744,8 +1862,15 @@
 
                 async function initializeApproximateLocation() {
                   const coordinates = await detectApproximateLocation();
-                  if (!coordinates || locationWasManuallyChanged) return;
+                  if (locationWasManuallyChanged) return;
+                  if (!coordinates) {
+                    byId('setup').open=byId('mapPanel').open=true;
+                    updateLocationSourceUi();
+                    setStatus('Select a recording location or try the example site.');
+                    return;
+                  }
                   setLocation(coordinates.lat, coordinates.lon, { updateInputs: true, centerMap: true, source: "approximate" });
+                  runForecast();
                 }
 
                 function updateMapFromInputs(normalizeInputs = false) {
@@ -1789,8 +1914,10 @@
                   hideLocationDiagnostic();
                   els.deviceLocationBtn.disabled = true;
                   els.deviceLocationBtn.textContent = "Requesting device location…";
+                  const requestRevision=revision;
                   navigator.geolocation.getCurrentPosition(
                     position => {
+                      if(requestRevision!==revision) return resetDeviceLocationButton();
                       const { latitude: lat, longitude: lon, accuracy } = position.coords;
                       if (setLocation(lat, lon, { updateInputs: true, centerMap: true, source: "device" })) {
                         const accuracyText = Number.isFinite(accuracy) ? ` Estimated accuracy: ${Math.round(accuracy)} m.` : "";
@@ -1799,6 +1926,7 @@
                       resetDeviceLocationButton();
                     },
                     error => {
+                      if(requestRevision!==revision) return resetDeviceLocationButton();
                       updateLocationSourceUi("Device location is unavailable in this browser session. Your current location remains selected; adjust the map for your recorder site.");
                       showLocationDiagnostic(error);
                       resetDeviceLocationButton();
@@ -1810,19 +1938,15 @@
                 function scheduleMapUpdateFromInputs() {
                   locationWasManuallyChanged = true;
                   clearTimeout(locationInputTimer);
-                  locationInputTimer = setTimeout(() => updateMapFromInputs(true), 250);
+                  locationInputTimer = setTimeout(() => updateMapFromInputs(false), 250);
                 }
 
-                function updateMapFromInputsImmediately() {
-                  locationWasManuallyChanged = true;
-                  clearTimeout(locationInputTimer);
-                  updateMapFromInputs(true);
-                }
+
 
                 function initLocationMap() {
                   if (!window.L || !els.locationMap) return;
-                  const lat = parseFloat(els.lat.value) || 42.42063;
-                  const lon = parseFloat(els.lon.value) || -71.18050;
+                  const lat = coordinatesFromInputs()?.lat ?? 42.42063;
+                  const lon = coordinatesFromInputs()?.lon ?? -71.18050;
                   locationMap = L.map(els.locationMap).setView([lat, lon], 12);
                   L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
                     maxZoom: 20,
@@ -1844,64 +1968,170 @@
                     const ll = e.target.getLatLng();
                     setLocation(ll.lat, ll.lng, { updateInputs: true, centerMap: true, source: "manual" });
                   });
-                  els.lat.addEventListener("input", scheduleMapUpdateFromInputs);
-                  els.lon.addEventListener("input", scheduleMapUpdateFromInputs);
-                  els.lat.addEventListener("change", updateMapFromInputsImmediately);
-                  els.lon.addEventListener("change", updateMapFromInputsImmediately);
-                  els.lat.addEventListener("blur", updateMapFromInputsImmediately);
-                  els.lon.addEventListener("blur", updateMapFromInputsImmediately);
                   setTimeout(() => locationMap.invalidateSize(), 0);
                 }
 
-                function initializeHistoricalExportDates() {
+                function initializeHistoricalExportDates(today=new Date()) {
                   if (!els.exportStartDate || !els.exportEndDate) return;
-                  const today = new Date();
                   const yesterday = addDays(new Date(today.getFullYear(), today.getMonth(), today.getDate()), -1);
                   const weekAgo = addDays(yesterday, -6);
                   els.exportStartDate.value = dateIso(weekAgo);
                   els.exportEndDate.value = dateIso(yesterday);
                 }
 
-                initLocationMap();
-                initializeApproximateLocation();
-                initializeHistoricalExportDates();
-
                 const acousticAssumptions = [
                   "The 0–10 score is a heuristic noise-interference index, not a validated prediction of clarity or detection. Wind, precipitation, wind-driven foliage and user-selected insects are its only factors.",
-                  "Each hour starts at 10. Maximum deductions: wind 7, precipitation 7, leaf rustle 1, insects 3. Hourly scores are floored at zero. Night scores average unrounded hourly scores and round once to the nearest half point. More than one source can mask a call, so maximum deductions exceed 10.",
-                  "Wind is modeled at 10 m, not microphone height. Missing wind, gusts or precipitation, or gaps between returned hourly timestamps, prevent a nightly rating. Settings apply to every displayed night, including historical nights.",
-                  "Precipitation is preceding-hour water equivalent, not measured sound or identified rain phase. Rain and snow can create different noise. Local shelter, windscreens, microphone response and bird distance are not modeled.",
-                  "No atmospheric propagation, flight height, best recording window or spectrogram-detail predictions are made. Historical weather is modeled, not observed at the microphone."
+                  "Each hour starts at 10. Maximum deductions: wind 7, precipitation 7, leaf rustle 1, insects 3. Hourly scores are floored at zero. Period scores average unrounded hourly scores and round once to the nearest half point. More than one source can mask a sound, so maximum deductions exceed 10.",
+                  "Wind is modeled at 10 m, not microphone height. Missing wind, gusts or precipitation, or gaps between returned hourly timestamps, prevent a period rating. Settings apply to every period, including past dates.",
+                  "Precipitation is preceding-hour water equivalent, not measured sound or identified rain phase. Rain and snow can create different noise. Local shelter, windscreens, microphone response and source distance are not modeled.",
+                  "The score does not predict sound propagation or animal activity. Historical weather is modeled, not observed at the microphone."
                 ];
-                function hourText(h) {
-                  const speed=v=>v==null?"unavailable":`${(v*2.236936).toFixed(1)} mph`;
-                  return `${h.recording.score_10==null?'Unavailable':h.recording.score_10.toFixed(1)+'/10 — '+h.recording.descriptor}. Wind at 10 m: ${speed(h.wind_10m_ms)}; gusts: ${speed(h.gust_10m_ms)}. Preceding-hour precipitation: ${h.precipitation_mm==null?'unavailable':h.precipitation_mm.toFixed(2)+' mm'}.`;
-                }
+    function hourText(h) {
+      const u=measurements();
+      const score=h.recording.score_10;
+      return `${score==null?'Unavailable':score+'/10 — '+h.recording.descriptor}. Wind at 10 m ${u.wind(h.wind_10m_ms)} ${u.speed}, gusts ${u.wind(h.gust_10m_ms)} ${u.speed}. Preceding-hour precipitation ${u.precip(h.precipitation_mm)} ${u.amount}.`;
+    }
                 function validSiteSettings(settings) {
                   return settings && Number.isFinite(settings.microphone_m) && settings.microphone_m>=0.5 && settings.microphone_m<=30;
                 }
 
-                function readAcousticSettings() {
-                  const settings = {microphone_m:Number(els.microphoneHeight.value)};
-                  if (!els.microphoneHeight.value.trim() || !validSiteSettings(settings)) {
-                    setStatus("Enter microphone height between 0.5 and 30 m."); return false;
-                  }
-                  acousticSettings = settings;
-                  try { localStorage.setItem("nfc-acoustic-settings-v3",JSON.stringify(settings)); } catch (_) {}
-                  return true;
-                }
-                try {
-                  const saved = JSON.parse(localStorage.getItem("nfc-acoustic-settings-v3"));
-                  if (saved && validSiteSettings(saved)) {
-                    els.microphoneHeight.value = saved.microphone_m;
-                  }
-                } catch (_) {}
+    function readAcousticSettings() {
+      const settings={microphone_m:Number(els.microphoneHeight.value)};
+      acousticSettings=validSiteSettings(settings)?settings:{microphone_m:null};
+    }
 
-                els.runBtn.addEventListener("click", runForecast);
-                els.downloadTxtBtn.addEventListener("click", () => downloadFile(`${lastBaseName}.txt`, lastReport, "text/plain;charset=utf-8"));
-                els.downloadJsonBtn.addEventListener("click", () => downloadFile(`${lastBaseName}.json`, JSON.stringify(lastStructured, null, 2), "application/json;charset=utf-8"));
-                els.exportHistoryBtn.addEventListener("click", exportHistoricalScoring);
-                els.deviceLocationBtn.addEventListener("click", useDeviceLocation);
-              </script>
-            </body>
-            </html>
+    const storageKey='acoustic-conditions-sites-v1';
+    const fields=['latitude','longitude','timezone','siteName','microphoneHeight','foliageWeight',
+      'insectNoise','includeHumanNoise','period','fromHour','toHour','units'];
+    let sites=[], active='';
+    function updateSiteMenu() {
+      byId('saved').replaceChildren(new Option('New site',''));
+      for(const site of sites) byId('saved').add(new Option(site.siteName || site.latitude+', '+site.longitude, site.id));
+      byId('saved').value=active;
+      byId('forget').disabled=!active;
+      byId('remember').textContent=active?'Save changes to site':'Remember site on this device';
+    }
+
+    function persist(next,selected) {
+      try {
+        localStorage.setItem(storageKey,JSON.stringify({sites:next,active:selected}));
+        sites=next;
+        active=selected;
+        updateSiteMenu();
+        return true;
+      } catch {
+        byId('saveNote').textContent='This browser could not save changes. Check local storage permissions.';
+        return false;
+      }
+    }
+
+    function showHours() {
+      byId('startBox').hidden=byId('endBox').hidden=byId('period').value!=='custom';
+    }
+
+    function selectSite(id) {
+      const site=sites.find(s=>s.id===id);
+      active=site?.id || '';
+      updateSiteMenu();
+      byId('saveNote').textContent='Saving stores coordinates and settings in this browser.';
+      locationWasManuallyChanged=true;
+      clearTimeout(locationInputTimer);
+      if(!site) {
+        locationSource='manual';
+        updateLocationSourceUi('Adjust the coordinates for your new site.');
+        byId('siteName').value='';
+        els.tz.value='auto';
+        byId('mapPanel').open=true;
+        invalidate();
+        return;
+      }
+      for(const key of fields) {
+        const el=byId(key);
+        if(el.type==='checkbox') el.checked=site[key];
+        else el.value=site[key];
+      }
+      showHours();
+      const coords=coordinatesFromInputs();
+      if(coords) setLocation(coords.lat,coords.lon,{centerMap:true,source:'saved'});
+      runForecast();
+    }
+
+    function saveSite() {
+      if(!coordinatesFromInputs()) {
+        byId('saveNote').textContent='Enter valid coordinates before saving.';
+        return;
+      }
+      const site={id:active || crypto.getRandomValues(new Uint32Array(4)).join('-')};
+      for(const key of fields) {
+        const el=byId(key);
+        site[key]=el.type==='checkbox'?el.checked:el.value;
+      }
+      if(persist([...sites.filter(s=>s.id!==site.id),site],site.id)) {
+        locationWasManuallyChanged=true;
+        byId('saveNote').textContent='Saved on this device. Choose New site to add another location.';
+      }
+    }
+
+    els.runBtn.addEventListener('click',runForecast);
+    byId('apply').onclick=()=>{
+      runForecast();
+      els.runBtn.scrollIntoView({block:'center'});
+    };
+    els.downloadTxtBtn.onclick=()=>downloadFile(lastBaseName+'.txt',lastReport,'text/plain;charset=utf-8');
+    els.downloadJsonBtn.onclick=()=>downloadFile(lastBaseName+'.json',JSON.stringify(lastStructured,null,2),'application/json;charset=utf-8');
+    els.exportHistoryBtn.onclick=exportHistoricalScoring;
+    els.deviceLocationBtn.onclick=useDeviceLocation;
+    byId('showDownloads').onclick=()=>byId('historyExportSection').open=true;
+    byId('changeSite').onclick=()=>{
+      byId('setup').open=true;
+      byId('mapPanel').open=!sites.length;
+      byId('saved').focus();
+    };
+    window.addEventListener('DOMContentLoaded',()=>{
+      if(byId('mapPanel').open && !locationMap && window.L) {
+        byId('locationMap').textContent='';
+        initLocationMap();
+      }
+    });
+    byId('mapPanel').ontoggle=()=>{
+      if(byId('mapPanel').open) {
+        if(!locationMap) initLocationMap();
+        locationMap?.invalidateSize();
+        if(!locationMap) byId('locationMap').textContent='Map unavailable. Enter coordinates above or use device location.';
+      }
+    };
+    for(let h=0;h<24;h++) for(const id of ['fromHour','toHour']) byId(id).add(new Option(pad2(h)+':00',h));
+    byId('fromHour').value='20';
+    byId('toHour').value='5';
+    for(const key of fields) byId(key).oninput=()=>{
+      locationWasManuallyChanged=true;
+      if(key==='latitude'||key==='longitude') { locationSource='manual'; scheduleMapUpdateFromInputs(); }
+      if(key==='period') showHours();
+      invalidate();
+    };
+    byId('remember').onclick=saveSite;
+    byId('forget').onclick=()=>{
+      if(persist(sites.filter(s=>s.id!==active),'')) byId('saveNote').textContent='Site removed from this browser.';
+    };
+    byId('saved').onchange=event=>{
+      const id=event.target.value;
+      persist(sites,id);
+      selectSite(id);
+    };
+    let exportDatesEdited=false;
+    els.exportStartDate.oninput=els.exportEndDate.oninput=()=>exportDatesEdited=true;
+    els.exportFormat.onchange=()=>els.exportHourlyRows.disabled=els.exportFormat.value==='json';
+    initializeHistoricalExportDates();
+    try {
+      const saved=JSON.parse(localStorage.getItem(storageKey));
+      if(Array.isArray(saved?.sites)) {
+        sites=saved.sites.filter(site=>site && fields.every(k=>Object.hasOwn(site,k)));
+        active=saved.active;
+      }
+    } catch {}
+    updateSiteMenu();
+    if(active && sites.some(site=>site.id===active)) selectSite(active);
+    else initializeApproximateLocation();
+  </script>
+</body>
+</html>
